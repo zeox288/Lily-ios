@@ -2,15 +2,15 @@ import SwiftUI
 
 extension AppTab {
     /// The tabs in the bar's capsule, Search having a circle of its own
-    static let pages: [AppTab] = [.home, .explore, .library, .history]
+    static let pages: [AppTab] = [.home, .explore, .library]
 
     var title: LocalizedStringResource {
         switch self {
-        case .home: "Home"
-        case .explore: "Explore"
-        case .library: "Library"
-        case .history: "History"
-        case .search: "Search"
+        case .home: "الرئيسية"
+        case .explore: "استكشاف"
+        case .library: "المكتبة"
+        case .history: "السجل"
+        case .search: "بحث"
         }
     }
 
@@ -25,8 +25,6 @@ extension AppTab {
     }
 }
 
-/// The app's own, as the system's minimises only on scrolling down, shrunk to the tab in view, or the one Search
-/// came from, and Search either side of the mini player while a page scrolls
 struct TabBar: View {
     static let height: CGFloat = 56
     static let compactSize: CGFloat = 48
@@ -35,9 +33,7 @@ struct TabBar: View {
     private static let railWidth: CGFloat = 88
     private static let railItem: CGFloat = 60
 
-    /// The tab in view, as each tab has its own bar
     let tab: AppTab
-    /// Down an iPad's leading edge, under the thumb that holds it, and never shrunk
     var rail = false
 
     @Environment(AppModel.self) private var app
@@ -47,7 +43,6 @@ struct TabBar: View {
     var body: some View {
         if rail {
             VStack(spacing: 6) {
-                // Scrolls only in a window too short for them all
                 ScrollView {
                     VStack(spacing: 6) {
                         ForEach(AppTab.pages + [.search], id: \.self) { item($0).frame(height: Self.railItem) }
@@ -63,7 +58,6 @@ struct TabBar: View {
             .frame(width: Self.railWidth)
             .dynamicTypeSize(...DynamicTypeSize.large)
             .background { theme.panel.ignoresSafeArea() }
-            // One group read after the page, as the bar below it was, and a side column has no need to dodge the keyboard
             .accessibilityElement(children: .contain)
             .accessibilitySortPriority(-1)
             .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -73,7 +67,6 @@ struct TabBar: View {
                 HStack(spacing: Self.spacing) {
                     if compact {
                         let page = tab == .search ? app.searchedFrom : tab
-                        // A tap mid-scroll stops it, so this opens the bar a moment sooner, on Search it goes back
                         circle(page, size: Self.compactSize, id: "tabs") {
                             if page == tab { app.navigation(for: tab).compact = false } else { select(page) }
                         }
@@ -131,7 +124,6 @@ struct TabBar: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// A second tap goes back to the tab's first page, as the system's bar does
     private func select(_ target: AppTab) {
         if target == tab {
             app.navigation(for: target).routes.removeAll()
@@ -140,13 +132,10 @@ struct TabBar: View {
         }
     }
 
-    /// An iPad's regular width, where the bar would sit mid-screen out of either thumb's reach; never a phone's, the
-    /// Duo's wide inner display included
     static func isRail(_ sizeClass: UserInterfaceSizeClass?) -> Bool {
         sizeClass == .regular && Fold.isPad
     }
 
-    /// Not the Duo's, which keeps the system's column, nor over the keyboard
     static func shown(on tab: AppTab, in app: AppModel) -> Bool {
         !app.hasHinge && !(tab == .search && app.isSearching)
     }
