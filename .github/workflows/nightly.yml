@@ -32,6 +32,9 @@ jobs:
           xcodebuild -version
 
       - name: Build Lily.ipa
+        env:
+          LASTFM_API_KEY: "00000000000000000000000000000000"
+          LASTFM_API_SECRET: "00000000000000000000000000000000"
         run: zsh scripts/build-ipa.sh
 
       - name: Upload Lily.ipa Artifact
