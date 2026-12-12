@@ -1,7 +1,6 @@
 import SwiftUI
 import YTMCore
 
-/// With its own mini player and tab bar, so the zoom sources never share an ID
 struct TabRoot<Content: View>: View {
     let tab: AppTab
     let transition: Namespace.ID
@@ -9,7 +8,6 @@ struct TabRoot<Content: View>: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.horizontalSizeClass) private var sizeClass
-    /// Home's room where a display has no status bar above, kept clamped so other tabs never redraw
     @State private var topRoom: CGFloat = 0
 
     init(tab: AppTab, transition: Namespace.ID, @ViewBuilder content: () -> Content) {
@@ -21,9 +19,7 @@ struct TabRoot<Content: View>: View {
     var body: some View {
         let navigation = app.navigation(for: tab)
         let home = tab == .home
-        // Search has its own bar, and Home's greeting starts at the top
         let ownBar = home || tab == .search
-        // The rail and docked player sit beside the pages, not over them, and the rail holds the account button
         let rail = TabBar.isRail(sizeClass)
         VStack(spacing: 0) {
             HStack(spacing: 0) {
@@ -41,7 +37,6 @@ struct TabRoot<Content: View>: View {
             content
                 .modifier(BarRoom(tab: tab))
                 .toolbar {
-                    // Search's sits beside its field, Home's beside its greeting, an iPad's in its rail
                     if !ownBar, !rail {
                         ToolbarItem(placement: .topBarTrailing) { AccountButton() }
                     }
@@ -51,15 +46,15 @@ struct TabRoot<Content: View>: View {
                     if home, !rail {
                         AccountButton(inline: true)
                             .padding(.trailing, Metrics.pagePadding)
-                            // Read first, as the toolbar's was
                             .accessibilitySortPriority(1)
                     }
                 }
-                // Outside the overlay, so the button moves down too
                 .safeAreaPadding(.top, topRoom)
                 .navigationDestination(for: Route.self) { route in
                     Group {
                         switch route {
+                        case .history:
+                            HistoryScreen()
                         case .downloads:
                             DownloadsScreen()
                         case .yourFiles:
@@ -84,7 +79,6 @@ struct TabRoot<Content: View>: View {
         } action: { topRoom = $0 }
         .environment(\.tabNavigation, navigation)
         .overlay(alignment: .bottom) { ToastView() }
-        // Keeps the toast clear of the bar, the pages keep their own room
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !rail {
                 VStack(spacing: 0) {
@@ -96,7 +90,6 @@ struct TabRoot<Content: View>: View {
     }
 }
 
-/// iOS may keep drawing the tab under Now Playing, so its clocks rest, a view of its own so only this redraws
 private struct UnderNowPlaying: ViewModifier {
     @Environment(AppModel.self) private var app
 
@@ -105,8 +98,6 @@ private struct UnderNowPlaying: ViewModifier {
     }
 }
 
-/// The stack's inset doesn't reach the pages' scroll views, so each page keeps the bar's and mini player's room
-/// itself, or its last rows sit under them out of reach
 private struct BarRoom: ViewModifier {
     let tab: AppTab
 
@@ -118,10 +109,8 @@ private struct BarRoom: ViewModifier {
         let bar = TabBar.shown(on: tab, in: app) ? TabBar.height : 0
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                // Beside a rail nothing floats over the page
                 Color.clear.frame(height: TabBar.isRail(sizeClass) ? 0 : player + bar)
             }
-            // Per page, as a pushed page would bring the system's back
             .toolbarVisibility(app.hasHinge ? .automatic : .hidden, for: .tabBar)
     }
 }
