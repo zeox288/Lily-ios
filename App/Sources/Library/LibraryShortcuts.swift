@@ -7,19 +7,20 @@ struct LibraryShortcuts: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarLeading) {
-            shortcut(.downloaded, "Downloads", .downloads)
-            shortcut(.folder, "Your files", .yourFiles)
+            shortcut(.history, "السجل", .history)
+            shortcut(.downloaded, "التنزيلات", .downloads)
+            shortcut(.folder, "ملفاتك", .yourFiles)
             if app.isSignedIn {
                 Menu {
-                    Button("Uploads") { app.open(.libraryUploads) }
-                    Button("Uploaded albums") { app.open(.libraryUploadedAlbums) }
-                    Button("Uploaded artists") { app.open(.libraryUploadedArtists) }
+                    Button("المرفوعات") { app.open(.libraryUploads) }
+                    Button("الألبومات المرفوعة") { app.open(.libraryUploadedAlbums) }
+                    Button("الفنانون المرفوعون") { app.open(.libraryUploadedArtists) }
                 } label: {
-                    label(.upload, "Uploads")
+                    label(.upload, "المرفوعات")
                 }
             }
-            shortcut(.chart, "Replay", .replay)
-            shortcut(.radar, "Release Radar", .releaseRadar)
+            shortcut(.chart, "ملخص الاستماع", .replay)
+            shortcut(.radar, "إصدارات جديدة", .releaseRadar)
         }
     }
 
