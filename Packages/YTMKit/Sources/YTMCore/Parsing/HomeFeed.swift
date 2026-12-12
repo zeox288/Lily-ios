@@ -8,7 +8,7 @@ enum HomeFeed {
     static let attempts = 4
     /// Pages fetched at most after the first; the whole feed is five or six.
     static let continuations = 8
-    static let listLimit = 10
+    static let listLimit = 30
     private static let speedDialId = "FEmusic_listen_again"
     static let speedDialTitle = "Speed dial"
     private static let songMixesTitle = "Song mixes"
@@ -32,8 +32,6 @@ enum HomeFeed {
         "musicCarouselShelfRenderer", "musicImmersiveCarouselShelfRenderer", "musicShelfRenderer", "gridRenderer",
     ]
 
-    /// YouTube refuses a share of signed-in feed requests in bursts with "400: invalid argument", then answers the
-    /// same request a moment later.
     static func isRefusal(_ error: any Error) -> Bool {
         (error as? YTMError)?.status == 400
     }
@@ -42,21 +40,17 @@ enum HomeFeed {
         .milliseconds(300 * attempt)
     }
 
-    /// Whether a failed Home is asked again rather than given up for the saved feed: a dropped connection or an odd
-    /// answer, while under `attempts` and 20 seconds, as a timeout's own retries can take most of a minute.
     static func asksAgain(after error: any Error, attempt: Int, elapsed: Duration) -> Bool {
         guard let error = error as? YTMError, [.network, .parse].contains(error.kind) else { return false }
         return attempt < attempts && elapsed < .seconds(20)
     }
 
-    /// A page's shelves and the next page's token.
     typealias Shelves = (sections: [Section], next: String?)
-    /// Shelves read from one or more pages, and how many.
     typealias Pages = (sections: [Section], next: String?, pages: Int)
 
     static func firstPage(_ response: JSON, language: String = InnerTube.english) throws -> Shelves {
         let list = response["contents", "singleColumnBrowseResultsRenderer", "tabs"][0]["tabRenderer", "content", "sectionListRenderer"]
-        guard list.exists else { throw YTMError(.parse, String(localized: "YouTube sent Home in a shape the app doesn't know.")) }
+        guard list.exists else { throw YTMError(.parse, String(localized: "أرسل يوتيوب الصفحة الرئيسية بصيغة غير معروفة.")) }
         return (shelves(list, language: language), Renderers.continuation(list))
     }
 
@@ -120,14 +114,9 @@ enum HomeFeed {
         }
     }
 
-    /// YouTube reorders shelves each load, so each in `shelfOrder` waits for those above it and Home never moves, once `done`
-    /// only they are kept, or the whole feed if none came, and another song list stands in for a missing Song mixes
+    /// Keeps preferred shelves first, AND retains all extra song/playlist shelves instead of dropping them
     static func release(_ held: inout [Section], after shown: [Section], done: Bool) -> [Section] {
         var out: [Section] = []
-        if done, shown.isEmpty, !held.contains(where: { shelfOrder.contains($0.title) }) {
-            out = held
-            held = []
-        }
         for title in shelfOrder {
             guard !(shown + out).contains(where: { $0.title == title }) else { continue }
             if let index = held.firstIndex(where: { $0.title == title })
@@ -137,7 +126,13 @@ enum HomeFeed {
                 break
             }
         }
-        if done { held = [] }
+        if done {
+            // Keep any remaining song lists and playlists so Home shows both songs and playlists
+            for remaining in held where !(shown + out).contains(where: { $0.title == remaining.title }) {
+                out.append(remaining)
+            }
+            held = []
+        }
         return out.map { section in
             guard case .tracks(var shelf) = section else { return section }
             shelf.mode = .radio
@@ -149,20 +144,15 @@ enum HomeFeed {
         if case .tracks = section { !shelfOrder.contains(section.title) } else { false }
     }
 
-    /// Whether every shelf Home shows has arrived, after which nothing later in the feed can show.
     static func isComplete(_ sections: [Section]) -> Bool {
         shelfOrder.allSatisfy { title in sections.contains { $0.title == title } }
     }
 
-    /// A whole feed, such as the saved one, as `release` shows it; one saved by an earlier version has Listen again
-    /// and Quick picks under those names.
     static func arranged(_ sections: [Section]) -> [Section] {
         var held = sections.map(withKnownTitle)
         return release(&held, after: [], done: true)
     }
 
-    /// Mixes up to `recentPlays` of `recent` into Speed dial, keeping its length, skipping ones it has, which stay
-    /// where they are; with no Speed dial, makes one of `recentShelf`. Anything in `hidden` stays out of it.
     static func addingRecent(_ sections: [Section], recent: [Track], hiding hidden: Set<String> = []) -> [Section] {
         var sections = sections
         let recent = hidden.isEmpty ? recent : recent.filter { !hidden.contains($0.id) }
@@ -176,15 +166,12 @@ enum HomeFeed {
                 let slots = stride(from: recentEvery, to: count, by: recentEvery + 1).prefix(recentPlays)
                 let unpicked = recent.lazy.filter { !picked.contains($0.id) }
                 let fresh = Array(zip(slots, unpicked))
-                // In ascending order, each lands at its final index; YouTube's last picks drop off.
                 for (slot, track) in fresh { shelf.cards.insert(Card(song: track), at: slot) }
                 shelf.cards.removeLast(fresh.count)
-                // More recent plays fill the gaps hidden tiles left, so it doesn't shrink
                 shelf.cards += unpicked.dropFirst(fresh.count).prefix(before - count).map(Card.init(song:))
                 sections[index] = .cards(shelf)
                 return sections
             }
-            // Every tile hidden, so it's rebuilt from recent plays like there never was one
             sections.remove(at: index)
         }
         let cards = recent.prefix(recentShelf).map(Card.init(song:))
@@ -192,8 +179,6 @@ enum HomeFeed {
         return sections
     }
 
-    /// YouTube can send Trending songs for you as a copy of Song mixes, so a track list drops songs an earlier one
-    /// has, and goes if none are left.
     static func withoutRepeats(_ sections: [Section]) -> [Section] {
         var seen: Set<String> = []
         return sections.compactMap { section in
@@ -206,14 +191,11 @@ enum HomeFeed {
 }
 
 extension Page {
-    /// Applied as Home shows rather than as it loads, so a Home from the cache or the disk has what played since too,
-    /// and repeats no list's songs.
     public func withRecentPlays(_ recent: [Track], hiding hidden: Set<String>) -> Page {
         Page(header: header, sections: HomeFeed.addingRecent(HomeFeed.withoutRepeats(sections), recent: recent, hiding: hidden), more: more)
     }
 }
 
-/// One in-flight group of Home continuation pages, safe to hand from `personalHome` to `loadStep`
 final class HomeBatch: Sendable {
     typealias Fetch = @Sendable (_ token: String, _ attempts: Int) async throws -> HomeFeed.Shelves
 
@@ -222,7 +204,6 @@ final class HomeBatch: Sendable {
     let tokens: [String]
     let locale: ContentLocale
     let created: ContinuousClock.Instant
-    /// True for a tail split off after early release, whose first page ran with fewer attempts
     let sliced: Bool
     private let tasks: [Task<Result<HomeFeed.Shelves, any Error>, Never>]
 
@@ -256,7 +237,6 @@ final class HomeBatch: Sendable {
         for task in tasks[index...] { task.cancel() }
     }
 
-    /// Reads pages in order until `unlocked` fires, a page fails or tokens diverge, returning any unused in-flight tail
     func read(
         retry: Fetch? = nil,
         stopWhen unlocked: ([Section], String?, Int) -> Bool = { _, _, _ in false }
@@ -267,7 +247,6 @@ final class HomeBatch: Sendable {
             try Task.checkCancellation()
             var answer = await tasks[index].value
             try Task.checkCancellation()
-            // A split-off tail ran with fewer attempts, so give a refusal the rest of its budget
             if index == 0, sliced, case .failure(let error) = answer, HomeFeed.isRefusal(error), let retry {
                 let extra = max(1, HomeFeed.attempts - HomeFeed.madePageAttempts)
                 do {
@@ -290,7 +269,6 @@ final class HomeBatch: Sendable {
             let read = index + 1
             let leadsOn = read >= tokens.count || page.next == tokens[read]
             if !leadsOn {
-                // Nil ends the feed; another token means our guessed tokens drifted
                 if page.next != nil { Self.log.debug("Home's tokens no longer match the pages made") }
                 cancel(from: read)
                 return ((sections, next, read), nil)
@@ -309,7 +287,6 @@ final class HomeBatch: Sendable {
     }
 }
 
-/// Holds a couple of started Home batches so the next load step doesn't wait
 final class HomePrefetch: Sendable {
     private static let limit = 2
 
