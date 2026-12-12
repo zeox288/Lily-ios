@@ -24,12 +24,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Select latest Xcode
+      - name: Select latest Xcode & Adjust Swift Tools Version
         run: |
           LATEST_XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
           echo "Using Xcode at: $LATEST_XCODE"
           sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
           xcodebuild -version
+          find Packages -name "Package.swift" -exec sed -i '' 's/swift-tools-version: 6.4/swift-tools-version: 6.3/g; s/swift-tools-version:6.4/swift-tools-version:6.3/g' {} +
 
       - name: Build Lily.ipa
         env:
