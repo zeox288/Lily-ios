@@ -1,18 +1,15 @@
 import Foundation
 
 extension YTMusic {
-    /// Each kind from its own filtered search, all at once. Only the songs must arrive; any other kind that fails is
-    /// left out, unretried, as the page waits for every kind and a retry waits seconds.
     func searchPage(_ query: String) async throws -> Page {
         async let top = try? topResult(query)
         async let songs = searchShelf(query, .songs, cacheChip: true)
-        // Uploads too: slowed and sped-up edits, mashups and live versions are videos, not songs, on YouTube Music.
         async let videos = try? searchShelf(query, .videos, retries: 0, cacheChip: true)
         async let artists = try? searchShelf(query, .artists, retries: 0, cacheChip: true)
         async let albums = try? searchShelf(query, .albums, retries: 0, cacheChip: true)
         async let playlists = try? searchShelf(query, .playlists, retries: 0, cacheChip: true)
         let sections = try await [top, songs, videos, artists, albums, playlists].compactMap(\.self)
-        guard !sections.isEmpty else { throw YTMError(.notFound, String(localized: "No results for \u{201C}\(query)\u{201D}")) }
+        guard !sections.isEmpty else { throw YTMError(.notFound, String(localized: "لا توجد نتائج لـ \u{201C}\(query)\u{201D}")) }
         return Page(sections: sections)
     }
 
@@ -26,7 +23,6 @@ extension YTMusic {
         try await shelf(query, kind, layout: .carousel, retries: retries, cacheChip: cacheChip)?.section.retitled(kind.title)
     }
 
-    /// One kind in full: reuses a fresh chip cached by "All" when available, else fetches the first batch now
     func searchPage(_ query: String, _ kind: SearchKind) async throws -> Page {
         let locale = innerTube.currentLocale()
         if let cached = apiCache.searchShelf(query: query, kind: kind, locale: locale) {
@@ -36,13 +32,13 @@ extension YTMusic {
             query, kind, layout: .grid, retries: InnerTube.retries, locale: locale, cacheChip: true
         ) else {
             let message = switch kind {
-            case .songs: String(localized: "No songs for \u{201C}\(query)\u{201D}")
-            case .videos: String(localized: "No videos for \u{201C}\(query)\u{201D}")
-            case .artists: String(localized: "No artists for \u{201C}\(query)\u{201D}")
-            case .albums: String(localized: "No albums for \u{201C}\(query)\u{201D}")
-            case .playlists: String(localized: "No playlists for \u{201C}\(query)\u{201D}")
-            case .podcasts: String(localized: "No podcasts for \u{201C}\(query)\u{201D}")
-            case .episodes: String(localized: "No episodes for \u{201C}\(query)\u{201D}")
+            case .songs: String(localized: "لا توجد أغاني لـ \u{201C}\(query)\u{201D}")
+            case .videos: String(localized: "لا توجد فيديوهات لـ \u{201C}\(query)\u{201D}")
+            case .artists: String(localized: "لا يوجد فنانون لـ \u{201C}\(query)\u{201D}")
+            case .albums: String(localized: "لا توجد ألبومات لـ \u{201C}\(query)\u{201D}")
+            case .playlists: String(localized: "لا توجد قوائم تشغيل لـ \u{201C}\(query)\u{201D}")
+            case .podcasts: String(localized: "لا توجد حلقات بودكاست لـ \u{201C}\(query)\u{201D}")
+            case .episodes: String(localized: "لا توجد حلقات لـ \u{201C}\(query)\u{201D}")
             }
             throw YTMError(.notFound, message)
         }
@@ -67,9 +63,7 @@ extension YTMusic {
         return (page, true)
     }
 
-    /// YouTube ends a kind's list itself, at around 30 steps for a popular artist's songs; this only stops one that
-    /// never ends.
-    private static let searchSteps = 50
+    private static let searchSteps = 100
 
     private func shelf(
         _ query: String, _ kind: SearchKind, layout: CardLayout, retries: Int,
@@ -91,7 +85,6 @@ extension YTMusic {
         for wrapped in Renderers.sectionList(in: response)["contents"].array {
             if let (_, shelf) = wrapped.onlyValue, let section = Renderers.section(wrapped, context: context, mode: .radio, layout: layout) {
                 if cacheChip {
-                    // Keep the chip page with its continuation token so switching to a filter chip costs zero wire bytes
                     apiCache.storeSearchShelf(Self.chipPage(for: section, shelf: shelf), query: query, kind: kind, locale: locale)
                 }
                 return (section, shelf)
@@ -121,9 +114,7 @@ public enum SearchKind: String, Codable, CaseIterable, Sendable {
         case .videos: "EgWKAQIQAWoQEAMQBBAJEAoQBRAREBAQFQ%3D%3D"
         case .albums: "EgWKAQIYAWoQEAMQBBAJEAoQBRAREBAQFQ%3D%3D"
         case .artists: "EgWKAQIgAWoQEAMQBBAJEAoQBRAREBAQFQ%3D%3D"
-        // YouTube Music's own playlists.
         case .playlists: "EgeKAQQoADgBahIQAxAEEAkQDhAKEAUQERAQEBU%3D"
-        // The others' tail leaves these unfiltered
         case .podcasts: "EgWKAQJQAWoMEA4QChADEAQQCRAF"
         case .episodes: "EgWKAQJIAWoMEA4QChADEAQQCRAF"
         }
@@ -131,19 +122,18 @@ public enum SearchKind: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .songs: String(localized: "Songs")
-        case .videos: String(localized: "Videos")
-        case .artists: String(localized: "Artists")
-        case .albums: String(localized: "Albums")
-        case .playlists: String(localized: "Playlists")
-        case .podcasts: String(localized: "Podcasts")
-        case .episodes: String(localized: "Episodes")
+        case .songs: String(localized: "الأغاني")
+        case .videos: String(localized: "الفيديوهات")
+        case .artists: String(localized: "الفنانون")
+        case .albums: String(localized: "الألبومات")
+        case .playlists: String(localized: "قوائم التشغيل")
+        case .podcasts: String(localized: "البودكاست")
+        case .episodes: String(localized: "الحلقات")
         }
     }
 }
 
 extension Section {
-    /// Drops the "Show all" a search shelf links to.
     func retitled(_ title: String) -> Section {
         switch self {
         case .tracks(var section):
@@ -157,7 +147,6 @@ extension Section {
         }
     }
 
-    /// Grid layout without a section heading for a single-kind search chip page
     var asSearchChip: Section {
         switch self {
         case .tracks(var section):
